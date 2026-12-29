@@ -138,6 +138,21 @@
 
         @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
     </style>
+    <style>
+        :is(a[href],button,input,textarea,select,summary,[tabindex],[role="button"]):focus-visible {
+            outline: 3px solid #0e7490 !important;
+            outline-offset: 3px;
+            box-shadow: 0 0 0 3px #fff !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+    </style>
 </head>
 <body>
 
@@ -159,7 +174,7 @@
                 <div style="font-family: var(--font-title); color: var(--gold-primary); text-align: center; margin-bottom: 1rem;">NIVEL DE MAESTRÍA</div>
                 <div class="dashboard-stats">
                     <span id="rango-text">Iniciado</span>
-                    <span id="xp-text">0 / 25000 XP</span>
+                    <span id="xp-text">0 / 13500 XP</span>
                 </div>
                 <div class="xp-bar-container"><div class="xp-bar" id="xp-bar"></div></div>
             </div>
@@ -486,7 +501,7 @@
                 <!-- JUEGO 1: ARRASTRAR Y SOLTAR -->
                 <div class="deep-analysis-box" style="text-align: left;">
                     <h4>Reto 6.1: Conceptos Literarios (Arrastrar y Soltar) <span class="xp-badge" style="float:right;">+1000 XP</span></h4>
-                    <p>Arrastra cada concepto a su definición correcta correspondiente a la literatura medieval.</p>
+                    <p>Arrastra cada concepto a su definición o pulsa primero el concepto y después el destino. Para devolver una ficha, pulsa de nuevo sobre ella.</p>
                     
                     <div class="drag-container">
                         <div class="drag-items" id="drag-items">
@@ -547,7 +562,7 @@
                             <button class="btn" onclick="skipRosco()" style="padding: 0.5rem; margin-top: 0.5rem; background: transparent; border-color: #666; font-size: 0.9rem;">Pasapalabra</button>
                         </div>
                     </div>
-                    <div id="feed-rosco" class="feedback">¡Has completado el Rosco! Eres un Gran Maestre de la Orden.</div>
+                    <div id="feed-rosco" class="feedback">¡Has completado el rosco sin errores!</div>
                 </div>
 
             </section>
@@ -591,18 +606,21 @@
            LÓGICA PRINCIPAL Y NAVEGACIÓN
            ========================================== */
         let totalXP = 0;
-        const maxXP = 25000;
+        const maxXP = 13500;
+        const awarded = new Set();
         
         document.addEventListener('DOMContentLoaded', () => {
             initDragAndDrop();
             initTrivial();
             initRosco();
             
-            const hash = window.location.hash.replace('#', '');
-            if(hash) showSection(hash);
+            const syncSection = () => showSection(location.hash.slice(1) || 'intro', false);
+            window.addEventListener('hashchange', syncSection);
+            if (location.hash) syncSection();
         });
 
-        function showSection(sectionId) {
+        function showSection(sectionId, record = true) {
+            if (!document.getElementById(sectionId)?.classList.contains('content-section')) sectionId = 'intro';
             document.querySelectorAll('.content-section').forEach(sec => sec.style.display = 'none');
             document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
             
@@ -614,7 +632,7 @@
                 document.querySelectorAll('.nav-link').forEach(link => {
                     if(link.getAttribute('onclick').includes(sectionId)) link.classList.add('active');
                 });
-                history.pushState(null, null, '#' + sectionId);
+                if (record && location.hash !== "#" + sectionId) history.pushState(null, null, '#' + sectionId);
             }
         }
 
@@ -622,6 +640,11 @@
             const textarea = document.getElementById('ans-' + challengeId);
             const btn = textarea.nextElementSibling;
             const feedback = document.getElementById('feed-' + challengeId);
+            if (textarea.disabled) return;
+            if (challengeId === 'm1-1' && (textarea.value.match(/[\p{L}\p{N}]+/gu) || []).length < 100) {
+                alert("El primer análisis debe tener al menos 100 palabras.");
+                return;
+            }
             
             if (textarea.value.trim().length < 60) {
                 alert("Debes elaborar más tu respuesta (mínimo 60 caracteres).");
@@ -633,10 +656,12 @@
             btn.innerText = "✓ SUPERADO";
             btn.style.background = "#047857";
             feedback.classList.add('success');
-            addXP(xp);
+            addXP(xp, challengeId);
         }
 
-        function addXP(amount) {
+        function addXP(amount, challengeId) {
+            if (awarded.has(challengeId)) return;
+            awarded.add(challengeId);
             totalXP += amount;
             if (totalXP > maxXP) totalXP = maxXP;
             
@@ -644,39 +669,72 @@
             document.getElementById('xp-text').innerText = totalXP + ' / ' + maxXP + ' XP';
             
             let rango = "Iniciado";
-            if(totalXP >= 5000) rango = "Aprendiz de Juglar";
-            if(totalXP >= 10000) rango = "Oficial Escribano";
-            if(totalXP >= 15000) rango = "Maestro Clérigo";
-            if(totalXP >= 22000) rango = "Gran Maestre de la Orden";
+            if(totalXP >= 2700) rango = "Aprendiz de Juglar";
+            if(totalXP >= 5400) rango = "Oficial Escribano";
+            if(totalXP >= 8100) rango = "Maestro Clérigo";
+            if(totalXP >= 11880) rango = "Gran Maestre de la Orden";
             document.getElementById('rango-text').innerText = rango;
         }
 
         /* ==========================================
            JUEGO 1: ARRASTRAR Y SOLTAR
            ========================================== */
-        let draggedItem = null;
-
         function initDragAndDrop() {
-            const draggables = document.querySelectorAll('.draggable');
-            const dropZones = document.querySelectorAll('.drop-zone');
-
-            draggables.forEach(draggable => {
-                draggable.addEventListener('dragstart', () => { draggedItem = draggable; setTimeout(() => draggable.style.display = 'none', 0); });
-                draggable.addEventListener('dragend', () => { setTimeout(() => { draggedItem.style.display = 'block'; draggedItem = null; }, 0); });
+            const bank = document.getElementById('drag-items');
+            let selected = null;
+            function choose(item) {
+                if (selected) {
+                    selected.style.outline = '';
+                    selected.setAttribute('aria-pressed', 'false');
+                }
+                selected = item;
+                if (item) {
+                    item.style.outline = '2px solid var(--gold-primary)';
+                    item.setAttribute('aria-pressed', 'true');
+                }
+            }
+            function move(zone) {
+                if (!selected) return;
+                const old = zone === bank ? null : zone.querySelector('.draggable');
+                if (old) bank.appendChild(old);
+                selected.parentElement.style.borderColor = '';
+                zone.appendChild(selected);
+                zone.style.borderColor = '';
+                document.getElementById('feed-dnd').classList.remove('success');
+                choose(null);
+            }
+            function activate(el, callback) {
+                el.tabIndex = 0;
+                el.setAttribute('role','button');
+                el.onclick = e => { e.stopPropagation(); callback(); };
+                el.onkeydown = e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        el.click();
+                    }
+                };
+            }
+            document.querySelectorAll('.draggable').forEach(item => {
+                item.ondragstart = e => {
+                    choose(item);
+                    e.dataTransfer.setData('text/plain', item.id);
+                };
+                item.ondragend = () => choose(null);
+                activate(item, () => {
+                    choose(item === selected ? null : item);
+                    if (item.parentElement !== bank) move(bank);
+                });
             });
-
-            dropZones.forEach(zone => {
-                zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
-                zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
-                zone.addEventListener('drop', e => {
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                activate(zone, () => move(zone));
+                zone.ondragover = e => { e.preventDefault(); zone.classList.add('drag-over'); };
+                zone.ondragleave = () => zone.classList.remove('drag-over');
+                zone.ondrop = e => {
                     e.preventDefault();
                     zone.classList.remove('drag-over');
-                    if (draggedItem && !zone.querySelector('.draggable')) {
-                        zone.appendChild(draggedItem);
-                    } else if (draggedItem) {
-                        document.getElementById('drag-items').appendChild(draggedItem);
-                    }
-                });
+                    if (selected && e.dataTransfer.getData('text/plain') === selected.id) move(zone);
+                };
             });
         }
 
@@ -696,7 +754,7 @@
 
             if (correctCount === 4) {
                 document.getElementById('feed-dnd').classList.add('success');
-                addXP(1000);
+                addXP(1000, 'dnd');
             }
         }
 
@@ -704,6 +762,7 @@
            JUEGO 2: ORDENAR (Botones)
            ========================================== */
         function moveItem(elem, dir) {
+        document.getElementById('feed-sort').classList.remove('success');
             const li = elem.parentElement;
             const ul = li.parentElement;
             if(dir === -1 && li.previousElementSibling) ul.insertBefore(li, li.previousElementSibling);
@@ -721,7 +780,7 @@
 
             if (isCorrect) {
                 document.getElementById('feed-sort').classList.add('success');
-                addXP(1000);
+                addXP(1000, 'sort');
             } else {
                 alert("El orden no es correcto. Repasa los siglos en la teoría.");
             }
@@ -744,11 +803,19 @@
         function initTrivial() {
             if (tIndex >= trivialData.length) {
                 document.getElementById('t-question').innerHTML = `Trivial Finalizado. Puntuación: ${tScore}/5`;
-                document.getElementById('t-options').innerHTML = '';
+                const retry = document.createElement('button');
+                retry.className = 'btn';
+                retry.textContent = 'Repetir trivial';
+                retry.onclick = () => {
+                    tIndex = tScore = 0;
+                    document.getElementById('feed-trivial').classList.remove('success');
+                    initTrivial();
+                };
+                document.getElementById('t-options').replaceChildren(retry);
                 if(tScore === 5) {
-                    document.getElementById('feed-trivial').innerText = "¡Pleno! +2000 XP";
+                    document.getElementById('feed-trivial').innerText = awarded.has('trivial') ? "¡Pleno! Reto ya conseguido." : "¡Pleno! +2000 XP";
                     document.getElementById('feed-trivial').classList.add('success');
-                    addXP(2000);
+                    addXP(2000, 'trivial');
                 }
                 return;
             }
@@ -801,8 +868,8 @@
 
         function initRosco() {
             const wrapper = document.getElementById('rosco-wrapper');
-            const radius = 250;
-            const center = 300;
+            const radius = 41;
+            const center = 50;
             const total = roscoData.length;
 
             // Limpiar letras anteriores
@@ -810,27 +877,27 @@
 
             roscoData.forEach((item, i) => {
                 const angle = (i * (360 / total) - 90) * (Math.PI / 180);
-                const x = center + radius * Math.cos(angle) - 20; 
-                const y = center + radius * Math.sin(angle) - 20;
+                const x = center + radius * Math.cos(angle); 
+                const y = center + radius * Math.sin(angle);
 
                 const letterDiv = document.createElement('div');
                 letterDiv.className = 'rosco-letter';
                 letterDiv.id = 'letter-' + i;
                 letterDiv.innerText = item.letter;
-                letterDiv.style.left = `${x}px`;
-                letterDiv.style.top = `${y}px`;
+                letterDiv.style.left = `calc(${x}% - 20px)`;
+                letterDiv.style.top = `calc(${y}% - 20px)`;
                 wrapper.appendChild(letterDiv);
             });
 
             loadRoscoQuestion();
             
             // Enter key trigger
-            document.getElementById('rosco-input').addEventListener("keypress", function(event) {
+            document.getElementById('rosco-input').onkeydown = function(event) {
                 if (event.key === "Enter") {
                     event.preventDefault();
                     checkRoscoAnswer();
                 }
-            });
+            };
         }
 
         function loadRoscoQuestion() {
@@ -861,7 +928,10 @@
         }
 
         function checkRoscoAnswer() {
-            const userAns = document.getElementById('rosco-input').value.trim().toLowerCase();
+            if (rState[rIndex] !== 0) return;
+            const userAns = document.getElementById('rosco-input').value.trim().toLowerCase()
+                .normalize('NFD').replace(/\u0301/g, '');
+            if (!userAns) return;
             const correctAns = roscoData[rIndex].ans.toLowerCase();
             
             const letterEl = document.getElementById('letter-' + rIndex);
@@ -879,22 +949,36 @@
         }
 
         function skipRosco() {
+        if (rState[rIndex] !== 0) return;
             rIndex++;
             loadRoscoQuestion();
         }
 
         function finishRosco() {
             document.getElementById('rosco-current-letter').innerText = "FIN";
-            document.getElementById('rosco-def').innerText = "Has completado la ronda.";
-            document.getElementById('rosco-input').style.display = 'none';
-            
-            let corrects = rState.filter(s => s===1).length;
+            const corrects = rState.filter(s => s === 1).length;
+            document.getElementById('rosco-def').textContent = `Aciertos: ${corrects} de ${roscoData.length}.`;
+            document.querySelectorAll('.rosco-letter').forEach(l => l.classList.remove('active'));
+            const input = document.getElementById('rosco-input');
+            const actions = document.querySelectorAll('.rosco-center button');
+            input.style.display = 'none';
+            actions.forEach(b => b.style.display = 'none');
+            const retry = document.createElement('button');
+            retry.className = 'btn';
+            retry.textContent = 'Repetir rosco';
+            retry.onclick = () => {
+                rIndex = 0;
+                rState.fill(0);
+                input.style.display = '';
+                actions.forEach(b => b.style.display = '');
+                document.getElementById('feed-rosco').classList.remove('success');
+                retry.remove();
+                initRosco();
+            };
+            input.after(retry);
             if(corrects === roscoData.length) {
                 document.getElementById('feed-rosco').classList.add('success');
-                addXP(5000);
-            } else {
-                document.getElementById('feed-rosco').style.display = 'block';
-                document.getElementById('feed-rosco').innerText = `Has acertado ${corrects} de ${roscoData.length}. Recarga la página para intentarlo de nuevo.`;
+                addXP(5000, 'rosco');
             }
         }
     </script>
